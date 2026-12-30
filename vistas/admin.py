@@ -9,10 +9,11 @@ from .models import Practica, Obra, Capitulo
 class PracticaAdmin(admin.ModelAdmin):
     """
     Administración de usuarios (Modelo Practica).
-    Muestra: ID, Username, Email, Password.
+    Muestra: ID, Username, Email.
     Búsqueda por: Username, Email.
     """
-    list_display = ("id", "username", "email", "password")
+    list_display = ("id", "username", "email")
+    exclude = ("password",)
     search_fields = ("username", "email")
     list_filter = ("username",)
 

@@ -1,3 +1,4 @@
+from django.contrib.auth.hashers import check_password, make_password
 from django.db import models
 
 # ==========================================
@@ -10,7 +11,15 @@ class Practica(models.Model):
     """
     username = models.CharField(max_length=150, unique=True)  # Nombre de usuario único
     email = models.EmailField(max_length=150, default='')     # Correo electrónico
-    password = models.CharField(max_length=128)               # Contraseña en texto plano (Nota: inseguro, mejorar a futuro)
+    password = models.CharField(max_length=128)               # Hash de la contraseña, nunca el texto original
+
+    def set_password(self, texto):
+        """Guarda la contraseña protegida con el sistema de hash de Django."""
+        self.password = make_password(texto)
+
+    def check_password(self, texto):
+        """Compara un texto con el hash guardado."""
+        return check_password(texto, self.password)
 
     def __str__(self):
         return self.username

@@ -333,7 +333,7 @@
             <h3 class="modal-title">Seguro que deseas eliminar<br>esta obra ?</h3>
             <div class="modal-buttons">
                 <button class="btn-cancel" onclick="closeModal()">Cancelar</button>
-                <a href="#" id="btn-confirm-delete" class="btn-delete">Eliminar</a>
+                <form id="form-delete" method="post">{% csrf_token %}<button type="submit" class="btn-delete">Eliminar</button></form>
             </div>
         </div>
     </div>
@@ -384,6 +384,8 @@
         }
         .btn-delete {
             background: #ff0000;
+            border: none;
+            cursor: pointer;
             color: #fff;
             text-decoration: none;
             padding: 10px 25px;
@@ -398,7 +400,7 @@
     <script>
         function confirmDelete(url) {
             document.getElementById('deleteModal').style.display = 'flex';
-            document.getElementById('btn-confirm-delete').href = url;
+            document.getElementById('form-delete').action = url;
         }
         
         function closeModal() {

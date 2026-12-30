@@ -1,7 +1,26 @@
-from django.shortcuts import render, redirect  # render: muestra templates, redirect: redirige a otra URL
-from django.http import HttpResponse
+from functools import wraps
+
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
 from django.db.models import Count, Q
 from .models import Practica, Obra, Capitulo  # Importamos los modelos de la base de datos
+
+
+def _obra_propia(request, obra_id):
+    """Devuelve la obra solo si pertenece al usuario de la sesión; si no, 404."""
+    return get_object_or_404(Obra, id=obra_id, autor_id=request.session['usuario_id'])
+
+
+def requiere_sesion(vista):
+    """Envía al login a quien no haya iniciado sesión."""
+    @wraps(vista)
+    def envoltura(request, *args, **kwargs):
+        usuario_id = request.session.get('usuario_id')
+        if not usuario_id or not Practica.objects.filter(id=usuario_id).exists():
+            request.session.flush()
+            return redirect('login')
+        return vista(request, *args, **kwargs)
+    return envoltura
 
 
 # ==============================================================================
@@ -54,19 +73,15 @@ def login(request):
         email = request.POST.get("username")     # Nota: el campo en HTML se llama 'username' pero es el email
         password = request.POST.get("password")
         
-        # Verificamos si el usuario existe
-        if Practica.objects.filter(email=email).exists():
-            usuario = Practica.objects.get(email=email)
-            
-            # Verificamos la contraseña
-            if usuario.password == password:
-                # Login exitoso: Guardamos ID en sesión y redirigimos
-                request.session['usuario_id'] = usuario.id
-                return redirect("dashboard")
-            else:
-                return render(request, 'login.html', {'error': "La contraseña es incorrecta"})
-        else:
-            return render(request, 'login.html', {'error': "El usuario no existe"})
+        usuario = Practica.objects.filter(email=email).first()
+        if usuario and usuario.check_password(password or ""):
+            # Login exitoso: se renueva la sesión y se guarda el ID
+            request.session.cycle_key()
+            request.session['usuario_id'] = usuario.id
+            return redirect("dashboard")
+
+        # Mismo mensaje en ambos casos para no revelar qué correos existen
+        return render(request, 'login.html', {'error': "Correo o contraseña incorrectos"})
     
     # Si es GET, mostramos el formulario de login
     return render(request, 'login.html')
@@ -93,12 +108,15 @@ def formulario(request):
         if Practica.objects.filter(username=usern).exists():
             return render(request, "formulario.html", {'infosms': "El nombre de usuario ya existe"})
         
-        # Creamos el nuevo usuario
-        Practica.objects.create(
-            username=usern,
-            email=email,
-            password=passw
-        )
+        if Practica.objects.filter(email=email).exists():
+            return render(request, "formulario.html", {'infosms': "Ese correo ya está registrado"})
+        if not passw:
+            return render(request, "formulario.html", {'infosms': "Escribe una contraseña"})
+
+        # Creamos el nuevo usuario con la contraseña protegida
+        usuario = Practica(username=usern, email=email)
+        usuario.set_password(passw)
+        usuario.save()
         return redirect("login")
     
     return render(request, "formulario.html")
@@ -108,6 +126,7 @@ def formulario(request):
 # VISTAS PRIVADAS (Requieren sesión)
 # ==============================================================================
 
+@requiere_sesion
 def dashboard(request):
     """
     Vista principal del usuario logueado (Home privado).
@@ -115,6 +134,7 @@ def dashboard(request):
     return render(request, 'dashboard.html')
 
 
+@requiere_sesion
 def perfil(request):
     """
     Perfil del usuario actual.
@@ -139,6 +159,7 @@ def perfil(request):
 # GESTIÓN DE OBRAS (CRUD)
 # ==============================================================================
 
+@requiere_sesion
 def publicar(request):
     """
     Crea una nueva obra (libro).
@@ -185,11 +206,12 @@ def publicar(request):
     return render(request, 'publicar.html')
 
 
+@requiere_sesion
 def editar_obra(request, obra_id):
     """
     Permite modificar los detalles de una obra existente.
     """
-    obra = Obra.objects.get(id=obra_id)
+    obra = _obra_propia(request, obra_id)
     
     if request.method == "POST":
         obra.titulo = request.POST.get("titulo")
@@ -219,11 +241,13 @@ def editar_obra(request, obra_id):
     return render(request, 'editar_obra.html', {'obra': obra})
 
 
+@require_POST
+@requiere_sesion
 def eliminar_obra(request, obra_id):
     """
     Elimina una obra completamente.
     """
-    obra = Obra.objects.get(id=obra_id)
+    obra = _obra_propia(request, obra_id)
     obra.delete()
     return redirect('perfil')
 
@@ -232,12 +256,13 @@ def eliminar_obra(request, obra_id):
 # GESTIÓN DE CAPÍTULOS Y LECTURA
 # ==============================================================================
 
+@requiere_sesion
 def escribir_contenido(request):
     """
     Vista para escribir el PRIMER capítulo justo después de crear una obra.
     """
     obra_id = request.session.get('obra_id')
-    obra = Obra.objects.get(id=obra_id) if obra_id else None
+    obra = _obra_propia(request, obra_id) if obra_id else None
         
     if request.method == "POST" and obra:
         titulo_capitulo = request.POST.get("titulo_capitulo", "Sin Titulo") or "Sin Titulo"
@@ -253,14 +278,15 @@ def escribir_contenido(request):
     return render(request, 'escribir_contenido.html', {'obra': obra})
 
 
+@requiere_sesion
 def escribir_capitulo(request, obra_id, capitulo_id=None):
     """
     Crea o edita capítulos adicionales para una obra existente.
     """
-    obra = Obra.objects.get(id=obra_id)
+    obra = _obra_propia(request, obra_id)
     capitulo = None
     if capitulo_id:
-        capitulo = Capitulo.objects.get(id=capitulo_id)
+        capitulo = get_object_or_404(Capitulo, id=capitulo_id, obra=obra)
 
     if request.method == "POST":
         titulo = request.POST.get("titulo_capitulo", "Sin Titulo") or "Sin Titulo"
@@ -280,20 +306,23 @@ def escribir_capitulo(request, obra_id, capitulo_id=None):
     return render(request, 'escribir_contenido.html', {'obra': obra, 'capitulo': capitulo})
 
 
+@requiere_sesion
 def tabla_contenidos(request, obra_id):
     """
     Muestra la lista de capítulos de una obra para gestión del autor.
     """
-    obra = Obra.objects.get(id=obra_id)
+    obra = _obra_propia(request, obra_id)
     capitulos = Capitulo.objects.filter(obra=obra)
     return render(request, 'tabla_contenidos.html', {'obra': obra, 'capitulos': capitulos})
 
 
+@require_POST
+@requiere_sesion
 def eliminar_capitulo(request, capitulo_id):
     """
     Elimina un capítulo específico.
     """
-    cap = Capitulo.objects.get(id=capitulo_id)
+    cap = get_object_or_404(Capitulo, id=capitulo_id, obra__autor_id=request.session['usuario_id'])
     obra_id = cap.obra.id
     cap.delete()
     return redirect('tabla_contenidos', obra_id=obra_id)
@@ -303,7 +332,7 @@ def ver_obra(request, obra_id):
     """
     Vista pública de los detalles de una obra (índice, sinopsis).
     """
-    obra = Obra.objects.get(id=obra_id)
+    obra = get_object_or_404(Obra, id=obra_id)
     capitulos = Capitulo.objects.filter(obra=obra)
     
     # Verificamos si el visitante es el autor
@@ -324,11 +353,11 @@ def leer_capitulo(request, obra_id, capitulo_id=None):
     """
     Vista de lectura. Muestra el contenido de un capítulo y navegación entre ellos.
     """
-    obra = Obra.objects.get(id=obra_id)
+    obra = get_object_or_404(Obra, id=obra_id)
     
     if capitulo_id:
         # Capítulo específico solicitado
-        capitulo = Capitulo.objects.get(id=capitulo_id)
+        capitulo = get_object_or_404(Capitulo, id=capitulo_id, obra=obra)
     else:
         # Si no se especifica, carga el primer capítulo
         capitulo = Capitulo.objects.filter(obra=obra).order_by('id').first()

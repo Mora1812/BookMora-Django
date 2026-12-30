@@ -157,7 +157,7 @@
             <h3 style="font-family: 'Playfair Display', serif; font-size: 18px; margin-bottom: 20px; color: #333;">Seguro que deseas eliminar<br>esta parte?</h3>
             <div style="display: flex; justify-content: center; gap: 20px;">
                 <button onclick="closeModal()" style="background-color: #d1d1d1; color: #333; border: none; padding: 10px 20px; border-radius: 20px; font-family: 'Playfair Display', serif; cursor: pointer;">Cancelar</button>
-                <a id="confirmDeleteBtn" href="#" style="background-color: #ff0000; color: #fff; text-decoration: none; padding: 10px 20px; border-radius: 20px; font-family: 'Playfair Display', serif;">Eliminar</a>
+                <form id="formEliminar" method="post">{% csrf_token %}<button type="submit" style="background-color: #ff0000; color: #fff; border: none; cursor: pointer; padding: 10px 20px; border-radius: 20px; font-family: 'Playfair Display', serif;">Eliminar</button></form>
             </div>
         </div>
     </div>
@@ -166,7 +166,7 @@
         // Funciones para controlar la visibilidad del modal y configurar la URL de eliminación
         function openModal(deleteUrl) {
             document.getElementById('deleteModal').style.display = 'flex';
-            document.getElementById('confirmDeleteBtn').href = deleteUrl;
+            document.getElementById('formEliminar').action = deleteUrl;
         }
         function closeModal() {
             document.getElementById('deleteModal').style.display = 'none';

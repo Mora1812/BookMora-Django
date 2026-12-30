@@ -7,7 +7,6 @@ Configurado para despliegue en Azure App Service.
 
 import os
 from pathlib import Path
-from os import getenv
 from dotenv import load_dotenv
 
 # Cargar variables de entorno desde el archivo .env
@@ -25,9 +24,9 @@ SECRET_KEY = os.getenv('SECRET_KEY')
 
 # SECURITY WARNING: don't run with debug turned on in production!
 # True para desarrollo local, False para producción
-DEBUG = True
+DEBUG = os.getenv('DEBUG', 'False').lower() == 'true'
 
-ALLOWED_HOSTS = ['*']
+ALLOWED_HOSTS = os.getenv('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
 
 # Dominio confiable para protección CSRF en HTTPS
 CSRF_TRUSTED_ORIGINS = [os.getenv("DOMINIO")] if os.getenv("DOMINIO") else []
@@ -134,7 +133,10 @@ STATIC_URL = 'static/'
 STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
 
 # Almacenamiento comprimido para producción (WhiteNoise)
-STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
+STORAGES = {
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedStaticFilesStorage'},
+}
 
 # Media files (Imágenes subidas por usuarios)
 MEDIA_URL = '/media/'
